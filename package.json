@@ -1,2 +1,0 @@
-{ "name": "orbbound", "private": true, "scripts": { "start": "node server.js" },
-  "dependencies": { "matter-js": "0.20.0", "socket.io": "4.8.1" } }
