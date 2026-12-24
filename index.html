@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ORB-BOUND</title>
+<meta name="claude:search" content="ORB-BOUND is a 2D physics orb game where you roll, jump, grapple, boost and drift through a dark futuristic course. Its menu has Global (social lobby) and Spark (1v1 race) buttons, which need the local game server.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&family=Sora:wght@300;400&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0c1020;--ink:#e8edff;--dim:#8d97bd;--glass:rgba(150,170,255,.08);--line:rgba(180,200,255,.18);--cy:#6fe7ff;--am:#ffb36b}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.5 'Sora',system-ui,sans-serif}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(12px)}
+#hud{position:fixed;left:16px;bottom:16px;padding:12px 16px;width:220px}
+.bar{height:5px;background:var(--line);border-radius:3px;margin:3px 0 8px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--cy)}#dr{background:var(--am)}
+#keys{position:fixed;left:16px;top:16px;padding:8px 14px;color:var(--dim);max-width:calc(100% - 64px)}
+#menu{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,10,22,.6)}#menu[hidden]{display:none}
+#menu div{padding:28px 32px;text-align:center;width:min(300px,80vw)}
+h1{margin:0;font-weight:300;letter-spacing:.35em;font-size:28px}
+button{display:block;width:100%;margin-top:10px;padding:9px;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:9px;font:inherit;cursor:pointer}button:hover,button:focus-visible{border-color:var(--cy)}
+input{box-sizing:border-box;width:100%;margin-top:10px;padding:8px;background:var(--glass);border:1px solid var(--line);border-radius:9px;color:var(--ink);font:inherit}
+#menu{overflow:auto}#status{white-space:pre-line;color:var(--dim);margin:10px 0 0}
+#chat{position:fixed;right:16px;bottom:16px;width:min(280px,45vw);padding:10px}#chat[hidden]{display:none}
+#msg{position:fixed;top:22%;width:100%;text-align:center;font-size:28px;font-weight:300;pointer-events:none}
+h1{font-family:Orbitron,sans-serif;font-weight:500;letter-spacing:.18em;font-size:clamp(24px,7vw,34px);white-space:nowrap}
+.skew{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:14px;width:240px;max-width:90%;height:58px;margin:18px auto 0;border:0;background:none;color:#e6f2ff;font:500 16px Orbitron,sans-serif;letter-spacing:.32em;text-transform:uppercase;transition:transform .18s}
+.skew::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-18deg);background:linear-gradient(100deg,#0b2a54,#0b264b 50%,#0b2042);border-top:1px solid #3a6cab;border-bottom:1px solid #14305a;transition:box-shadow .18s,filter .18s}
+.skew::after{content:"";position:absolute;inset:0 auto 0 0;width:36px;z-index:-1;opacity:0;background:linear-gradient(90deg,transparent,rgba(140,200,255,.35),transparent)}
+.skew i{width:7px;height:7px;border-radius:50%;background:#65baff;box-shadow:0 0 10px 2px #3b9bff}
+.skew:hover,.skew:focus-visible{transform:translateY(-3px) scale(1.04)}
+.skew:hover::before,.skew:focus-visible::before{filter:brightness(1.35);box-shadow:0 8px 26px rgba(59,155,255,.35)}
+.skew:hover::after{animation:sweep .6s ease-out}.skew:hover i{animation:pulse .8s ease-in-out infinite}
+.skew.pressed{animation:press .26s ease-out}.skew.pressed::before{box-shadow:0 0 0 2px #7cc8ff,0 0 36px #3b9bff;filter:brightness(1.7)}
+@keyframes sweep{from{opacity:1;transform:translateX(0) skewX(-18deg)}to{opacity:0;transform:translateX(210px) skewX(-18deg)}}
+@keyframes pulse{50%{transform:scale(1.6)}}
+@keyframes press{45%{transform:scale(.92)}100%{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){.skew,.skew *,.skew::after{animation:none!important;transition:none}}
+.minor{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.minor button{margin:0;padding:6px;font-size:12px}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="keys" class="glass">A/D roll · Space jump · E or click grapple (aim with mouse) · W/S reel · Shift boost · hold S drift · R reset · Esc pause</div>
+<div id="hud" class="glass">Speed <b id="spd">0</b><br>Boost<div class="bar"><i id="en"></i></div>Drift charge<div class="bar"><i id="dr"></i></div></div>
+<div id="msg" role="status"></div>
+<div id="chat" class="glass" hidden><div id="log"></div><input id="say" maxlength="120" placeholder="Press Enter to chat" aria-label="Chat"></div>
+<div id="menu"><div class="glass"><h1>ORB-BOUND</h1>
+<span id="online"><button id="global" class="skew"><i></i>Global</button><button id="spark" class="skew"><i></i>Spark</button></span>
+<input id="name" maxlength="16" placeholder="Username" aria-label="Username">
+<span class="minor"><button id="play">Play solo</button><button id="reset">Solo practice</button><button id="ranks">Ranks</button><button id="garage"></button><button id="shake">Screen shake: on</button><button id="mute">Sound: on</button></span>
+<p id="status"></p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+<script>
+// All tuning. Speeds are pixels per 1/60 s physics step.
+window.OB = {
+  R: 18, G: 0.278, MAX: 25,
+  RUN: 11, ACCEL: 0.42, AIR: 0.22, TURN: 1.8, ROLL: 0.972,
+  JUMP: 9.6, JUMP_CUT: 0.5, COYOTE: 7, BUFFER: 7,
+  ROPE: 430, SWING: 0.17, REEL: 4,
+  BOOST_COST: 34, BOOST_ADD: 8, BOOST_MIN: 15,
+  IMPACT: 8, REBOUND: 0.38
+};
+</script>
+<script>
+// Solids: [centerX, centerY, width, height, degrees, slick]. Slick surfaces reject the hook.
+OB.level = (() => {
+  const s = [
+    [600,1240,1200,80],[2150,1240,1300,80],[3325,1240,550,80],
+    [0,650,80,1300],[3600,650,80,1300],[1800,0,3600,60],
+    [650,1165,330,30,-18],[1780,1165,330,30,18],
+    [1000,1000,220,36],[1350,850,200,36],[1750,720,260,36],[650,780,220,36],
+    [1350,520,150,36],[2200,560,150,36],[2920,760,180,36],[500,420,200,36],
+    [2450,1080,70,240],[3000,480,50,300,0,1]
+  ];
+  // quarter pipe for carrying speed round a corner
+  for (let i = 0; i < 12; i++) {
+    const a = (i + .5) * 7.5, t = a * Math.PI / 180;
+    s.push([3260 + 320 * Math.cos(t), 900 + 320 * Math.sin(t), 52, 40, a + 90]);
+  }
+  return { w: 3600, h: 1400, spawn: { x: 250, y: 1100 }, solids: s };
+})();
+</script>
+<script>
+// Orb movement: rolling, jumping, rope constraint, boost, drift, contacts.
+OB.Orb = class {
+  constructor(scene, solids) {
+    const M = Phaser.Physics.Matter.Matter;
+    this.M = M; this.solids = solids; this.scene = scene;
+    this.body = scene.matter.add.circle(0, 0, OB.R, { friction: 0, frictionStatic: 0, frictionAir: 0, restitution: 0, inertia: Infinity });
+    this.reset();
+  }
+  reset() {
+    this.M.Body.setPosition(this.body, OB.level.spawn); this.M.Body.setVelocity(this.body, { x: 0, y: 0 });
+    Object.assign(this, { energy: 100, drift: 0, coyote: 0, buffer: 0, hook: null, ground: null, touching: new Set(), angle: 0, spin: 0, face: 1, drifting: false });
+  }
+  // closest surface point on every solid near the orb
+  contacts() {
+    const p = this.body.position, out = [];
+    for (const s of this.solids) {
+      const b = s.body.bounds, m = OB.R + 3;
+      if (p.x < b.min.x - m || p.x > b.max.x + m || p.y < b.min.y - m || p.y > b.max.y + m) continue;
+      let best = 1e9, nx = 0, ny = 0;
+      const v = s.body.vertices;
+      v.forEach((a, i) => {
+        const c = v[(i + 1) % v.length], ex = c.x - a.x, ey = c.y - a.y;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / (ex * ex + ey * ey)));
+        const dx = p.x - a.x - ex * t, dy = p.y - a.y - ey * t, d = Math.hypot(dx, dy);
+        if (d < best) { best = d; nx = dx / d; ny = dy / d; }
+      });
+      if (best < m) out.push({ s, nx, ny });
+    }
+    return out;
+  }
+  // first grappleable point along the aim line; slick surfaces block it
+  cast(aim) {
+    const p = this.body.position, a = Math.atan2(aim.y - p.y, aim.x - p.x);
+    for (let d = OB.R + 4; d < OB.ROPE; d += 5) {
+      const q = { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
+      const hit = this.solids.find(s => this.M.Vertices.contains(s.body.vertices, q));
+      if (hit) return hit.slick ? null : q;
+    }
+    return null;
+  }
+  step(input, fx) {
+    if (input.hit('KeyR')) this.reset();
+    const C = OB, b = this.body, p = b.position;
+    let vx = b.velocity.x, vy = b.velocity.y;
+    const dir = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0);
+    if (dir) this.face = dir;
+    const g = this.ground;
+    this.coyote = g ? C.COYOTE : this.coyote - 1;
+    this.buffer = input.hit('Space') ? C.BUFFER : this.buffer - 1;
+    this.drifting = !!g && !this.hook && input.down('KeyS');
+
+    if (input.hit('KeyE') || input.hit('Mouse')) {
+      const q = this.cast(input.aim);
+      if (q) { this.hook = { ...q, len: Math.hypot(q.x - p.x, q.y - p.y), t: 0 }; fx.sound(520, .08, 'triangle'); }
+    }
+    if (this.hook && !input.down('KeyE') && !input.down('Mouse')) this.hook = null;
+
+    if (g && !this.hook) {
+      const tx = -g.ny, ty = g.nx;
+      let vt = vx * tx + vy * ty;
+      if (this.drifting) {
+        vt *= .998;
+        this.drift = Math.min(100, this.drift + Math.abs(vt) * .14);
+        vx = tx * vt - g.nx * .7; vy = ty * vt - g.ny * .7; // stick to curves, keep speed
+        if (Math.random() < .5) fx.burst(p.x - g.nx * C.R, p.y - g.ny * C.R, 1, 0xffb36b, 3);
+      } else if (dir) {
+        const along = vt * dir; // input never removes speed above the run cap
+        if (along < C.RUN) { const add = Math.min(C.RUN - along, C.ACCEL * (along < 0 ? C.TURN : 1)) * dir; vx += add * tx; vy += add * ty; }
+      } else { const cut = vt * (1 - C.ROLL); vx -= cut * tx; vy -= cut * ty; }
+    } else if (dir) {
+      if (this.hook) vx += C.SWING * dir; else if (vx * dir < C.RUN) vx += C.AIR * dir;
+    }
+    if (!this.drifting && this.drift > 0) { // release kick
+      if (this.drift > 30) { const k = 1 + this.drift / 350, s = Math.hypot(vx, vy); if (s > 2) { vx *= k; vy *= k; fx.boost(p, vx / s, vy / s); } }
+      this.drift = 0;
+    }
+
+    if (this.buffer > 0 && this.coyote > 0 && !this.hook) {
+      const n = g || { nx: 0, ny: -1 }, into = vx * n.nx + vy * n.ny;
+      if (into < 0) { vx -= into * n.nx; vy -= into * n.ny; }
+      vx += n.nx * C.JUMP * .5; vy = Math.min(vy, 0) * .5 + Math.min(n.ny, -.5) * C.JUMP;
+      this.buffer = this.coyote = 0; this.ground = null; fx.sound(260, .1, 'sine');
+    }
+    if (input.released('Space') && vy < 0 && !this.hook) vy *= C.JUMP_CUT;
+
+    if ((input.hit('ShiftLeft') || input.hit('ShiftRight')) && this.energy >= C.BOOST_COST) {
+      let x = dir, y = (input.down('KeyS') ? 1 : 0) - (input.down('KeyW') ? 1 : 0);
+      if (!x && !y) x = this.face;
+      const l = Math.hypot(x, y); x /= l; y /= l;
+      const along = vx * x + vy * y, add = Math.max(along + C.BOOST_ADD, C.BOOST_MIN) - along;
+      vx += x * add; vy += y * add; this.energy -= C.BOOST_COST; fx.boost(p, x, y);
+    }
+    this.energy = Math.min(100, this.energy + (g ? .55 : .2));
+
+    if (this.hook) { // inextensible rope: pendulum, not a winch
+      const h = this.hook; h.t++;
+      const old = h.len;
+      if (input.down('KeyW')) h.len = Math.max(50, h.len - C.REEL);
+      if (input.down('KeyS')) h.len = Math.min(C.ROPE, h.len + C.REEL);
+      let nx = p.x + vx - h.x, ny = p.y + vy + C.G - h.y;
+      const d = Math.hypot(nx, ny);
+      if (d > h.len) {
+        nx *= h.len / d; ny *= h.len / d;
+        vx = h.x + nx - p.x; vy = h.y + ny - p.y - C.G;
+        if (h.len < old) { const k = 1 + (old - h.len) / old * .6; vx *= k; vy *= k; } // pumping
+      }
+    }
+    const sp = Math.hypot(vx, vy);
+    if (sp > C.MAX) { vx *= C.MAX / sp; vy *= C.MAX / sp; }
+    this.M.Body.setVelocity(b, { x: vx, y: vy });
+
+    const before = { x: vx, y: vy + C.G };
+    this.scene.matter.world.step(1000 / 60);
+    this.resolve(before, input, fx);
+    if (p.y > OB.level.h + 100) this.reset();
+  }
+  resolve(v, input, fx) {
+    const list = this.contacts(), seen = new Set(), p = this.body.position;
+    let ground = null, hardest = null;
+    for (const c of list) {
+      seen.add(c.s);
+      const speed = -(v.x * c.nx + v.y * c.ny);
+      if (!this.touching.has(c.s) && speed > 3 && (!hardest || speed > hardest.speed)) hardest = { ...c, speed };
+      if (c.ny < -.5 || (input.down('KeyS') && this.drifting)) if (!ground || c.ny < ground.ny) ground = c;
+    }
+    this.touching = seen; this.ground = ground;
+    if (hardest) {
+      const { speed, nx, ny } = hardest, x = p.x - nx * OB.R, y = p.y - ny * OB.R;
+      fx.impact(x, y, nx, ny, speed);
+      // hard hits bounce; holding S absorbs them
+      if (speed > OB.IMPACT + 3 && !input.down('KeyS')) {
+        const out = speed * (1 + OB.REBOUND); // from the pre-hit velocity, so the solver can't eat the bounce
+        this.M.Body.setVelocity(this.body, { x: v.x + nx * out, y: v.y + ny * out });
+        this.ground = null;
+      }
+    }
+    const bv = this.body.velocity;
+    this.spin = this.ground ? (bv.x * -this.ground.ny + bv.y * this.ground.nx) / OB.R : this.spin * .99;
+    this.angle += this.spin;
+  }
+};
+</script>
+<script>
+// Visual effects and synthesized audio. Purely cosmetic except hit-stop.
+OB.FX = class {
+  constructor(scene) {
+    this.scene = scene; this.g = scene.add.graphics().setDepth(5).setBlendMode('ADD');
+    this.parts = []; this.rings = []; this.trail = [];
+    this.punch = 0; this.squash = { a: 0, n: 0 }; this.muted = false; this.shakeOn = true;
+  }
+  sound(freq, dur, type = 'sine', vol = .08) {
+    if (this.muted || !this.audio) return;
+    const a = this.audio, o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * .4, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(); o.stop(t + dur);
+  }
+  burst(x, y, n, color, speed, nx = 0, ny = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283, s = speed * (.3 + Math.random());
+      this.parts.push({ x, y, vx: Math.cos(a) * s + nx * s, vy: Math.sin(a) * s + ny * s, life: 1, color });
+    }
+  }
+  impact(x, y, nx, ny, speed) {
+    const k = Math.min(1, (speed - 3) / 19);
+    this.squash = { a: Math.atan2(ny, nx), n: .12 + k * .38 };
+    this.burst(x, y, 4 + k * 30 | 0, 0xbfe9ff, 1.5 + k * 6, nx, ny);
+    this.sound(150 - k * 80, .08 + k * .3, k > .4 ? 'sawtooth' : 'sine', .04 + k * .16);
+    if (speed < OB.IMPACT) return;
+    if (k < .5) return; // no freeze frames; only big hits get a ring and a light shake
+    this.rings.push({ x, y, k: k * .6, life: 1 });
+    if (this.shakeOn) this.scene.cameras.main.shake(90, .001 + k * .003);
+  }
+  boost(p, x, y) { this.burst(p.x, p.y, 24, 0xffb36b, 4, -x * 1.5, -y * 1.5); this.punch = .5; this.sound(420, .25, 'sawtooth'); }
+  draw(orb, dt) {
+    const g = this.g.clear(), p = orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
+    this.trail.push({ x: p.x, y: p.y }); if (this.trail.length > 22) this.trail.shift();
+    this.trail.forEach((q, i) => { if (i && sp > 4) { const o = this.trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, sp > 16 ? 0xffb36b : OB.skin[2], i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
+    this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
+    for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }
+    this.rings = this.rings.filter(r => (r.life -= .055 * k) > 0);
+    for (const r of this.rings) {
+      const out = (1 - r.life) * (60 + r.k * 180);
+      g.lineStyle(1 + r.k * 4 * r.life, 0xffffff, r.life).strokeCircle(r.x, r.y, out * .6); // shock distortion ring
+      for (let i = 0; i < 8 + r.k * 12; i++) { const a = i * 2.4; g.lineStyle(2, 0xbfe9ff, r.life).lineBetween(r.x + Math.cos(a) * out, r.y + Math.sin(a) * out, r.x + Math.cos(a) * (out + 50 * r.k * r.life + 8), r.y + Math.sin(a) * (out + 50 * r.k * r.life + 8)); }
+    }
+    if (sp > 13) { // speed lines around the screen edge
+      const w = this.scene.cameras.main.worldView, ux = v.x / sp, uy = v.y / sp;
+      for (let i = 0; i < 18; i++) {
+        const x = w.x + Math.random() * w.width, y = w.y + Math.random() * w.height;
+        if (Math.hypot(x - p.x, y - p.y) > 220) g.lineStyle(1, 0xbfd4ff, (sp - 13) / 30).lineBetween(x, y, x - ux * sp * 6, y - uy * sp * 6);
+      }
+    }
+    this.squash.n *= Math.pow(.82, k); this.punch *= Math.pow(.9, k);
+  }
+};
+</script>
+<script>
+// Menu actions, client prediction and correction, other players, chat, race UI.
+(() => {
+  const $ = id => document.getElementById(id);
+  const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const SKINS = [['Chrome', 0x8d99b3, 0xffffff], ['Glass', 0x1c3358, 0xaee4ff], ['Neon', 0x08343a, 0x39ffd0], ['Holographic', 0x3550a8, 0xff9cf0], ['Obsidian', 0x15101c, 0x9a78e0]];
+  let skin = +(get('skin') ?? 2) % 5, seq = 0, others = [], layer;
+  const hist = new Map(), seen = new Map(), socket = window.io ? io() : null;
+  const token = get('token') || crypto.getRandomValues(new Uint32Array(4)).join('-');
+  put('token', token); $('name').value = get('name') || '';
+  const wear = () => { OB.skin = SKINS[skin]; $('garage').textContent = 'Orb skin: ' + SKINS[skin][0]; };
+  wear();
+  const hello = () => { put('name', $('name').value); socket?.emit('hello', { name: $('name').value, token, skin }); };
+  const msg = (t, ms) => { $('msg').textContent = t; if (ms) setTimeout(() => { if ($('msg').textContent === t) $('msg').textContent = ''; }, ms); };
+  const setMode = m => { net.mode = m; net.frozen = false; others = []; hist.clear(); $('chat').hidden = m !== 'global'; window.__orb.reset(); };
+
+  const net = OB.net = {
+    mode: 'practice', frozen: false,
+    tick(input) {
+      if (this.frozen) return false;
+      if (this.mode !== 'practice') socket.emit('in', { n: ++seq, k: [...input.keys], p: [...input.pressed], r: [...input.up], a: [input.aim.x, input.aim.y] });
+      return true;
+    },
+    after(orb) { if (this.mode !== 'practice') { const p = orb.body.position; hist.set(seq, { x: p.x, y: p.y }); } },
+    draw(scene) {
+      layer ||= scene.add.graphics().setDepth(6); layer.clear();
+      if (this.mode === 'spark') layer.lineStyle(4, 0xffb36b, .8).lineBetween(3200, 700, 3200, 1200);
+      const live = new Set();
+      for (const [id, x, y, s, name, hx, hy] of others) {
+        live.add(id);
+        let o = seen.get(id);
+        if (!o) seen.set(id, o = { x, y, label: scene.add.text(x, y, name, { fontSize: '12px', color: '#e8edff' }).setOrigin(.5).setDepth(8) });
+        o.x += (x - o.x) * .35; o.y += (y - o.y) * .35; // interpolate between snapshots
+        o.label.setPosition(o.x, o.y - 32);
+        if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
+        layer.fillStyle(SKINS[s][1]).fillCircle(o.x, o.y, OB.R).lineStyle(2.5, SKINS[s][2]).strokeCircle(o.x, o.y, OB.R);
+      }
+      for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); seen.delete(id); }
+    }
+  };
+
+  $('garage').onclick = () => { skin = (skin + 1) % 5; put('skin', skin); wear(); hello(); };
+  $('reset').onclick = () => { if (!window.__orb) return; socket?.emit('leave'); setMode('practice'); OB.resume(); };
+  if (!socket) { $('global').onclick = $('spark').onclick = $('ranks').onclick = () => { $('status').textContent = 'Online play needs the game server. Run it from the source zip (see README).'; }; return; }
+
+  $('global').onclick = () => { if (!window.__orb) return; hello(); socket.emit('global'); setMode('global'); OB.resume(); };
+  $('spark').onclick = () => { if (!window.__orb) return; hello(); setMode('practice'); socket.emit('queue'); $('status').textContent = 'Searching for an opponent… Press Solo practice to cancel.'; };
+  $('ranks').onclick = () => { hello(); socket.emit('ranks'); };
+  socket.on('ranks', t => $('status').textContent = t);
+  socket.on('race', d => {
+    setMode('spark'); net.frozen = true; $('status').textContent = ''; OB.resume();
+    msg(`vs ${d.vs} (${d.rank}). 3`); setTimeout(() => msg('2'), 1000); setTimeout(() => msg('1'), 2000);
+  });
+  socket.on('go', () => { net.frozen = false; msg('Go! Race to the orange line', 1500); });
+  socket.on('end', d => {
+    setMode('practice'); msg(''); OB.pause();
+    $('status').textContent = `${d.won ? 'You won' : 'You lost'} ${d.forfeit ? 'by forfeit' : 'in ' + d.time + 's'}. ${d.rank} ${d.r} (${d.delta > 0 ? '+' : ''}${d.delta}). Press Spark to race again.`;
+  });
+  socket.on('disconnect', () => { if (window.__orb) { setMode('practice'); OB.pause(); } $('status').textContent = 'Lost the server connection.'; });
+  socket.on('snap', ({ me, others: list }) => {
+    if (net.mode === 'practice') return;
+    others = list;
+    const h = hist.get(me.n), orb = window.__orb, M = orb.M;
+    if (!h) return;
+    const ex = me.x - h.x, ey = me.y - h.y, err = Math.hypot(ex, ey);
+    for (const n of hist.keys()) if (n <= me.n) hist.delete(n);
+    if (err < 2) return;
+    const k = err > 80 ? 1 : .2, p = orb.body.position;
+    M.Body.setPosition(orb.body, { x: p.x + ex * k, y: p.y + ey * k });
+    if (k === 1) M.Body.setVelocity(orb.body, { x: me.vx, y: me.vy });
+    for (const q of hist.values()) { q.x += ex * k; q.y += ey * k; }
+  });
+  socket.on('chat', t => { const d = document.createElement('div'); d.textContent = t; $('log').append(d); while ($('log').children.length > 8) $('log').firstChild.remove(); });
+  $('say').onkeydown = e => { if (e.key === 'Enter') { socket.emit('chat', e.target.value); e.target.value = ''; e.target.blur(); } };
+  addEventListener('keydown', e => { if (e.code === 'Enter' && net.mode === 'global' && e.target.tagName !== 'INPUT') { e.preventDefault(); OB.input.keys.clear(); $('say').focus(); } });
+})();
+</script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const input = {
+    keys: new Set(), pressed: new Set(), up: new Set(), mouse: { x: 0, y: 0 }, aim: { x: 0, y: 0 },
+    down(k) { return this.keys.has(k); }, hit(k) { return this.pressed.has(k); }, released(k) { return this.up.has(k); },
+    press(k) { if (!this.keys.has(k)) this.pressed.add(k); this.keys.add(k); },
+    release(k) { if (this.keys.delete(k)) this.up.add(k); }
+  };
+  let paused = true, orb, fx;
+  const setPaused = v => {
+    paused = v; $('menu').hidden = !v; input.keys.clear(); $('play').textContent = 'Resume';
+    if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); }
+  };
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Escape') return setPaused(!paused);
+    if (paused) return;
+    if (e.code === 'Space' || e.code.startsWith('Shift')) e.preventDefault();
+    input.press(e.code);
+  });
+  addEventListener('keyup', e => input.release(e.code));
+  addEventListener('blur', () => input.keys.clear());
+  addEventListener('pointermove', e => Object.assign(input.mouse, { x: e.clientX, y: e.clientY }));
+  addEventListener('pointerdown', e => { if (!paused && e.target.tagName === 'CANVAS') { Object.assign(input.mouse, { x: e.clientX, y: e.clientY }); input.press('Mouse'); } });
+  addEventListener('pointerup', () => input.release('Mouse'));
+
+  class Lab extends Phaser.Scene {
+    create() {
+      const L = OB.level, bg = this.add.graphics();
+      bg.lineStyle(1, 0x6f7fd0, .08);
+      for (let x = 0; x <= L.w; x += 100) bg.lineBetween(x, 0, x, L.h);
+      for (let y = 0; y <= L.h; y += 100) bg.lineBetween(0, y, L.w, y);
+      for (let i = 0; i < 260; i++) bg.fillStyle(0x9fb4ff, Math.random() * .35).fillCircle(Math.random() * L.w, Math.random() * L.h, Math.random() * 2);
+      const solids = L.solids.map(([x, y, w, h, deg = 0, slick]) => {
+        const body = this.matter.add.rectangle(x, y, w, h, { isStatic: true, angle: deg * Math.PI / 180, friction: 0 });
+        const pts = body.vertices.map(v => ({ x: v.x, y: v.y })), c = slick ? 0xff6b8a : 0x6fe7ff;
+        bg.fillStyle(0x1b2342).fillPoints(pts, true).lineStyle(7, c, .08).strokePoints(pts, true).lineStyle(1.5, c, .7).strokePoints(pts, true);
+        return { body, slick };
+      });
+      fx = this.fx = new OB.FX(this); orb = this.orb = new OB.Orb(this, solids); window.__orb = orb;
+      this.rope = this.add.graphics().setDepth(6); this.ball = this.add.graphics().setDepth(7); this.acc = 0;
+      this.cameras.main.setBounds(0, 0, L.w, L.h).centerOn(L.spawn.x, L.spawn.y);
+      this.focus = { ...L.spawn };
+    }
+    update(_, delta) {
+      const cam = this.cameras.main, p = orb.body.position, v = orb.body.velocity, dt = Math.min(delta, 50);
+      const w = cam.getWorldPoint(input.mouse.x, input.mouse.y); input.aim.x = Math.round(w.x); input.aim.y = Math.round(w.y);
+      if (!paused || OB.net.mode !== 'practice') {
+        for (this.acc += dt; this.acc >= 16.66; this.acc -= 16.66) {
+          if (OB.net.tick(input)) { orb.step(input, fx); OB.net.after(orb); }
+          input.pressed.clear(); input.up.clear();
+        }
+      }
+      const sp = Math.hypot(v.x, v.y), ease = 1 - Math.pow(.87, dt / 16.7);
+      this.focus.x += (p.x + v.x * 9 - this.focus.x) * ease; this.focus.y += (p.y + v.y * 6 - this.focus.y) * ease;
+      const base = Math.max(.6, Math.min(1.15, this.scale.height / 800));
+      cam.zoom += (base * (1 - Math.min(sp, 25) * .009 + fx.punch * .07) - cam.zoom) * .08;
+      cam.centerOn(this.focus.x, this.focus.y);
+      fx.draw(orb, dt); OB.net.draw(this);
+
+      const r = this.rope.clear(), h = orb.hook;
+      if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(p.x, p.y, p.x + (h.x - p.x) * t, p.y + (h.y - p.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(p.x, p.y, p.x + (h.x - p.x) * t, p.y + (h.y - p.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }
+      else { const q = orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
+
+      // squash along the impact normal, stretch along velocity
+      const sq = fx.squash.n, st = Math.max(0, sp - 9) * .012, a = sq > .04 ? fx.squash.a : Math.atan2(v.y, v.x);
+      const sx = sq > .04 ? 1 - sq : 1 + st, sy = 1 / sx, R = OB.R, c = Math.cos(a), s = Math.sin(a);
+      const at = (ang, rad) => { const x = Math.cos(ang - a) * rad * sx, y = Math.sin(ang - a) * rad * sy; return { x: p.x + x * c - y * s, y: p.y + x * s + y * c }; };
+      const ring = rad => Array.from({ length: 28 }, (_, i) => at(i * .2244, rad));
+      this.ball.clear().fillStyle(0x6fe7ff, .1).fillPoints(ring(R * 1.6), true)
+        .fillStyle(OB.skin[1]).fillPoints(ring(R), true).lineStyle(2.5, OB.skin[2]).strokePoints(ring(R), true)
+        .lineStyle(3, 0xffffff, .9).lineBetween(at(orb.angle, 4).x, at(orb.angle, 4).y, at(orb.angle, 14).x, at(orb.angle, 14).y)
+        .fillStyle(0xffffff, .7).fillCircle(p.x - 5, p.y - 6, 4);
+      $('spd').textContent = Math.round(sp * 6); $('en').style.width = orb.energy + '%'; $('dr').style.width = orb.drift + '%';
+    }
+  }
+  new Phaser.Game({ type: Phaser.AUTO, parent: 'game', backgroundColor: '#0c1020', scene: Lab,
+    scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+    physics: { default: 'matter', matter: { gravity: { y: 1 }, autoUpdate: false } } });
+
+  $('play').onclick = () => fx && setPaused(false);
+  OB.resume = () => setPaused(false); OB.pause = () => setPaused(true); OB.input = input;
+  $('shake').onclick = e => { fx.shakeOn = !fx.shakeOn; e.target.textContent = 'Screen shake: ' + (fx.shakeOn ? 'on' : 'off'); };
+  $('mute').onclick = e => { fx.muted = !fx.muted; e.target.textContent = 'Sound: ' + (fx.muted ? 'off' : 'on'); };
+})();
+</script>
+<script>
+// Menu feel: hover tick, press animation, then the button's action.
+(() => {
+  let ctx;
+  const fx = () => window.__orb?.scene.fx;
+  const tone = (from, to, dur, vol) => {
+    if (!ctx || ctx.state !== 'running' || fx()?.muted) return;
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur);
+  };
+  // Browsers only allow sound after a click or key press.
+  const unlock = () => { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); if (fx()) fx().audio ||= ctx; };
+  addEventListener('pointerdown', unlock, true); addEventListener('keydown', unlock, true);
+  for (const b of document.querySelectorAll('.skew')) {
+    const action = b.onclick;
+    b.onpointerenter = () => tone(700, 1050, .09, .04);
+    b.onclick = () => {
+      if (b.classList.contains('pressed')) return;
+      unlock(); tone(440, 880, .18, .09);
+      b.classList.add('pressed');
+      setTimeout(() => { b.classList.remove('pressed'); action?.(); }, 260);
+    };
+  }
+})();
+</script>
+</body>
+</html>
